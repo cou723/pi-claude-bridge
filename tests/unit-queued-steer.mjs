@@ -7,7 +7,9 @@ import { it } from "node:test";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { QueryContext } from "../src/query-state.js";
 import { makePromptStream, userMessage } from "../src/prompt-stream.js";
-import { createToolServer } from "../src/mcp-server.js";
+import { createToolServer, loadMcpSdk } from "../src/mcp-server.js";
+
+await loadMcpSdk();
 
 const { __test } = await import("../src/index.js");
 const model = { api: "anthropic-messages", provider: "anthropic", id: "test-model" };

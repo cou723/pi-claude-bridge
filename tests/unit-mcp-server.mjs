@@ -9,7 +9,10 @@
  */
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
-import { createToolServer } from "../src/mcp-server.js";
+import { createToolServer, loadMcpSdk } from "../src/mcp-server.js";
+
+// createToolServer stays synchronous; the MCP SDK it needs loads on demand.
+await loadMcpSdk();
 
 const NESTED_TOOL_SCHEMA = {
 	type: "object",

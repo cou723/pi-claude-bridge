@@ -20,6 +20,8 @@ import { extractAllToolResults } from "../src/extract-tool-results.js";
 import { makePromptStream } from "../src/prompt-stream.js";
 
 const { __test } = await import("../src/index.js");
+// buildMcpServers is synchronous; the MCP SDK it needs loads on demand.
+await (await import("../src/mcp-server.js")).loadMcpSdk();
 
 // Mirrors the SDK's connectSdkMcpServer: hand the instance a transport, push
 // requests into transport.onmessage, read replies out of transport.send.

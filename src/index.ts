@@ -1,7 +1,7 @@
 import { createAssistantMessageEventStream, type AssistantMessage, type AssistantMessageEvent, type AssistantMessageEventStream, type Context, type ImageContent, type Model, type SimpleStreamOptions, type TextContent, type Tool, type UserMessage } from "@earendil-works/pi-ai";
 import { getModels } from "@earendil-works/pi-ai/compat";
 import { isToolCallEventType, VERSION as PI_VERSION, type ExtensionAPI, type ExtensionUIContext } from "@earendil-works/pi-coding-agent";
-import { query, type EffortLevel, type SDKMessage, type SettingSource, type ThinkingConfig } from "@anthropic-ai/claude-agent-sdk";
+import type { query, EffortLevel, SDKMessage, SettingSource, ThinkingConfig } from "@anthropic-ai/claude-agent-sdk";
 import type { Base64ImageSource, ContentBlockParam } from "@anthropic-ai/sdk/resources";
 import { createSession, deleteSession, getSessionPath } from "cc-session-io";
 import { createHash, randomUUID } from "node:crypto";
@@ -27,7 +27,7 @@ import {
 	type PromptCapture,
 } from "./prompt-capture.js";
 import { collectCarriedAttachments } from "./attachments.js";
-import { createToolServer } from "./mcp-server.js";
+import { createToolServer, loadMcpSdk } from "./mcp-server.js";
 import { nonSystemMessages, toBridgeContext } from "./transcript.js";
 import { forgetSessionCwd, rememberSessionCwd, rememberSummarySession, sessionCwdFor, summarySessionFor } from "./session-cwd.js";
 import { updateUsage, type SdkUsage } from "./usage.js";
@@ -389,6 +389,7 @@ async function runIsolatedSummary(
 	};
 
 	try {
+		const startQuery = await loadQuery();
 		const promptText = extractUserPrompt(context.messages);
 		if (!promptText) throw new Error("runIsolatedSummary: one-off summary without a user prompt (last message is not user?)");
 		const cwd = sessionCwdFor(summarySessionFor(options?.signal) ?? options?.sessionId);
@@ -399,7 +400,7 @@ async function runIsolatedSummary(
 		const thinking = thinkingForReasoning(model, options?.reasoning);
 		debug(`compact summary: spawn model=${cliModel} registeredModel=${model.id} effort=${effort ?? "default"}${thinking ? " thinking=disabled" : ""} promptLen=${promptText.length}`);
 
-		sdkQuery = queryImpl({
+		sdkQuery = startQuery({
 			prompt: promptText,
 			options: {
 				cwd,
@@ -646,13 +647,18 @@ function syncSharedSession(
 	return { sessionId: records ? targetSessionId : null, targetSessionId, created: true, recorded, state };
 }
 
-// The SDK's query(), or a test double (see setQuery).
-let queryImpl: typeof query = query;
+// The SDK's query(), or a test double (see setQuery). The SDK is by far the largest
+// import of this extension, so it loads on first use instead of at pi startup: a pi
+// session that never talks to Claude Code (or has not yet) never pays for it.
+let queryImpl: typeof query | undefined;
+async function loadQuery(): Promise<typeof query> {
+	return (queryImpl ??= (await import("@anthropic-ai/claude-agent-sdk")).query);
+}
 
 // @internal
 export const __test = {
 	setQuery(fn: typeof query | null) {
-		queryImpl = fn ?? query;
+		queryImpl = fn ?? undefined;
 	},
 	resetSharedSession(piSessionId?: string) {
 		// No id: full reset (the pre-map semantics — tests start from a blank slate),
@@ -1868,6 +1874,9 @@ function streamClaudeAgentSdk(model: Model<any>, context: Context, options?: Sim
 	activeQueryContexts.add(queryCtx);
 	let createdBeforeLaunch: { id: string; cwd: string } | undefined;
 	void (async () => {
+		// Load the lazily imported SDKs before anything below mutates state, so the
+		// code that follows stays synchronous from the discard check to query().
+		const [startQuery] = await Promise.all([loadQuery(), mcpTools.length ? loadMcpSdk() : undefined]);
 		await waitForSessionWriter(sessionStateFor(queryCtx.piSessionId)?.ccSessionId, options?.signal);
 		if (queryCtx.discarded) return;
 
@@ -2036,7 +2045,7 @@ function streamClaudeAgentSdk(model: Model<any>, context: Context, options?: Sim
 			if (sessionWriters.get(syncResult.targetSessionId) === childProcess.exited) sessionWriters.delete(syncResult.targetSessionId);
 		};
 		let sdkQuery: ReturnType<typeof query>;
-		try { sdkQuery = queryImpl({ prompt: promptStream.stream, options: queryOptions }); }
+		try { sdkQuery = startQuery({ prompt: promptStream.stream, options: queryOptions }); }
 		catch (error) {
 			stopWriting();
 			childProcess.terminate();

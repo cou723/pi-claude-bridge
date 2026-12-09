@@ -24,8 +24,8 @@
 // the SDK began inspecting the instance — reading registered tools, or expecting
 // tools/list_changed notifications we never send.
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { McpServer as McpServerClass } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type * as McpTypes from "@modelcontextprotocol/sdk/types.js";
 import type { McpResult } from "./extract-tool-results.js";
 
 // Claude Code stamps every tools/call with the id of the tool_use block it came
@@ -136,7 +136,23 @@ function flattenRootCombinators(schema: Record<string, unknown>): { schema: Reco
 	return { schema: flat, note: combinatorNote(combinators, branchesOf) };
 }
 
+// The MCP SDK (with zod behind it) is a large import that only a query with tools
+// needs, so it loads on demand rather than at pi startup. loadMcpSdk() must finish
+// before createToolServer(), which stays synchronous so callers need no new yield points.
+let mcpSdk: { McpServer: typeof McpServerClass; CallToolRequestSchema: typeof McpTypes.CallToolRequestSchema; ListToolsRequestSchema: typeof McpTypes.ListToolsRequestSchema } | undefined;
+
+export async function loadMcpSdk(): Promise<void> {
+	if (mcpSdk) return;
+	const [{ McpServer }, { CallToolRequestSchema, ListToolsRequestSchema }] = await Promise.all([
+		import("@modelcontextprotocol/sdk/server/mcp.js"),
+		import("@modelcontextprotocol/sdk/types.js"),
+	]);
+	mcpSdk = { McpServer, CallToolRequestSchema, ListToolsRequestSchema };
+}
+
 export function createToolServer(name: string, tools: McpToolDef[]) {
+	if (!mcpSdk) throw new Error("createToolServer: loadMcpSdk() must finish first");
+	const { McpServer, CallToolRequestSchema, ListToolsRequestSchema } = mcpSdk;
 	const server = new McpServer({ name, version: "1.0.0" }, { capabilities: { tools: {} } });
 	const byName = new Map(tools.map((tool) => [tool.name, tool]));
 	for (const tool of tools) assertObjectSchema(tool);
