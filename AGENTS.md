@@ -26,7 +26,7 @@ Tags: `Add`, `Fix`, `Refactor`, `Tests`, `Bump`, `Deprecate`, `Remove`, `Debug`,
 
 ## Release
 
-No build step — the package ships `src` TypeScript as-is (see `files` in `package.json`). To cut version `X.Y.Z`:
+No build step upstream — the package ships `src` TypeScript as-is (see `files` in `package.json`). This fork also ships a prebuilt `dist/index.js`, which pi loads; see `FORK.md`. To cut version `X.Y.Z`:
 
 1. **Changelog** — rename the `## UNRELEASED` section to `## X.Y.Z — YYYY-MM-DD`.
 2. **Bump** — set `version` to `X.Y.Z` in `package.json`.

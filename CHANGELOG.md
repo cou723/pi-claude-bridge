@@ -1,5 +1,9 @@
 # Changelog
 
+## UNRELEASED
+
+- **Refactor: lazy-load the Agent SDK and MCP SDK; ship a prebuilt `dist/index.js`** — pi startup spent about 0.2 s on this extension, mostly importing the two SDKs and transpiling 26 TypeScript files on every launch. The SDKs now load on a query's first use (`loadQuery`, `loadMcpSdk`), and pi loads one bundled file instead of `src`. Rebuild with `npm run build`.
+
 ## 0.12.0 — 2026-11-10
 
 - **Add: Claude Fable 5.2 with 1M context** — Agent SDK bumped to 0.3.321 (Claude Code 2.1.321), which knows Fable 5.2; AskClaude's too.

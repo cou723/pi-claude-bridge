@@ -21,6 +21,7 @@
   },
   "files": [
     "src",
+    "dist",
     "README.md",
     "LICENSE",
     "assets"
@@ -29,7 +30,9 @@
     "test:unit": "node --import tsx --import ./tests/lib/setup.mjs --test tests/unit-*.mjs",
     "test": "set -a && [ -f .env.test ] && . .env.test; set +a; CLAUDE_BRIDGE_TEST_LOG_DIR=$(mktemp -d); export CLAUDE_BRIDGE_TEST_LOG_DIR; npm run test:unit && tests/int-smoke.sh && tests/int-multi-turn.sh && tests/int-cache.sh && node --import tsx --test tests/int-*.mjs && node tests/lib/check-deadlock-logs.mjs \"$CLAUDE_BRIDGE_TEST_LOG_DIR\"",
     "test:usage": "tests/usage-test.sh",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/index.ts --bundle --packages=external --platform=node --format=esm --target=node22 --outfile=dist/index.js --log-level=warning",
+    "check:dist": "npm run build && git diff --exit-code -- dist"
   },
   "type": "module",
   "dependencies": {
@@ -47,13 +50,14 @@
     "@earendil-works/pi-coding-agent": "^1.5.1",
     "@earendil-works/pi-tui": "^1.5.1",
     "@types/node": "^24.13.2",
+    "esbuild": "^0.28.2",
     "tsx": "^4.22.4",
     "typebox": "^1.3.7",
     "typescript": "^6.0.3"
   },
   "pi": {
     "extensions": [
-      "./src/index.ts"
+      "./dist/index.js"
     ]
   }
 }
