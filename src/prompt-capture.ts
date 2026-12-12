@@ -162,6 +162,20 @@ export class PromptCaptures {
 			return revived;
 		}
 
+		// Same sections, different order. pi renders the prompt a provider receives from
+		// the transcript's section patches, while ctx.getSystemPrompt() renders it fresh:
+		// since pi 1.9.1 a patched-in <model> section lands after <cwd> in one and before
+		// it in the other. The text is identical apart from that order, so the capture
+		// still describes this turn exactly and nothing is lost by serving it.
+		const canonical = canonicalSectionOrder(systemPrompt);
+		const reordered = this.reachableCaptures().find(
+			(node) => canonicalSectionOrder(node.assembledPrompt) === canonical,
+		);
+		if (reordered) {
+			this.touch(systemPrompt, reordered);
+			return reordered;
+		}
+
 		// Inheritance must be tried before any tolerance/adoption route. A sub-agent
 		// child that embeds its parent's prompt verbatim contains every portable part
 		// of the parent's capture, so an "adopt the capture whose portable parts all
@@ -267,6 +281,28 @@ export class PromptCaptures {
 		for (const capture of this.captures.values()) visit(capture);
 		return result;
 	}
+}
+
+/** The prompt with its top-level `<name>…</name>` sections sorted by name, so two
+ *  renderings that differ only in section order compare equal. Text before the first
+ *  section (pi's preamble) stays where it is. Only a section that closes at the end of
+ *  the prompt or right before the next section counts, so a tag quoted inside another
+ *  section's text is left alone. */
+export function canonicalSectionOrder(prompt: string): string {
+	const sections: { name: string; text: string }[] = [];
+	const pattern = /(?:^|\n\n)(<([a-z][a-z0-9_-]*)>\n[\s\S]*?\n<\/\2>)(?=\n\n<|$)/g;
+	let firstStart = -1;
+	let end = 0;
+	for (let match = pattern.exec(prompt); match; match = pattern.exec(prompt)) {
+		// Sections must be contiguous: anything between two of them is not pi's layout.
+		if (firstStart === -1) firstStart = match.index;
+		else if (match.index !== end) return prompt;
+		sections.push({ name: match[2], text: match[1] });
+		end = match.index + match[0].length;
+	}
+	if (sections.length < 2 || end !== prompt.length) return prompt;
+	sections.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.text < b.text ? -1 : 1));
+	return `${prompt.slice(0, firstStart)}\n\n${sections.map((section) => section.text).join("\n\n")}`;
 }
 
 const SHARED_CAPTURES_KEY = Symbol.for("claude-bridge:promptCaptures");

@@ -1264,6 +1264,14 @@ var PromptCaptures = class {
       this.touch(systemPrompt, revived);
       return revived;
     }
+    const canonical = canonicalSectionOrder(systemPrompt);
+    const reordered = this.reachableCaptures().find(
+      (node) => canonicalSectionOrder(node.assembledPrompt) === canonical
+    );
+    if (reordered) {
+      this.touch(systemPrompt, reordered);
+      return reordered;
+    }
     const embedded = this.findInheritedPrompts(systemPrompt, systemPrompt);
     if (embedded.length === 0) {
       const matches = this.closestKnown(systemPrompt);
@@ -1334,6 +1342,23 @@ var PromptCaptures = class {
     return result;
   }
 };
+function canonicalSectionOrder(prompt) {
+  const sections = [];
+  const pattern = /(?:^|\n\n)(<([a-z][a-z0-9_-]*)>\n[\s\S]*?\n<\/\2>)(?=\n\n<|$)/g;
+  let firstStart = -1;
+  let end = 0;
+  for (let match = pattern.exec(prompt); match; match = pattern.exec(prompt)) {
+    if (firstStart === -1) firstStart = match.index;
+    else if (match.index !== end) return prompt;
+    sections.push({ name: match[2], text: match[1] });
+    end = match.index + match[0].length;
+  }
+  if (sections.length < 2 || end !== prompt.length) return prompt;
+  sections.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : a.text < b.text ? -1 : 1);
+  return `${prompt.slice(0, firstStart)}
+
+${sections.map((section) => section.text).join("\n\n")}`;
+}
 var SHARED_CAPTURES_KEY = /* @__PURE__ */ Symbol.for("claude-bridge:promptCaptures");
 function sharedPromptCaptures(onDiagnose) {
   const globals = globalThis;

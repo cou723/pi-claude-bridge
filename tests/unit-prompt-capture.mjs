@@ -333,3 +333,25 @@ describe("prompt sections", () => {
 		assert.doesNotMatch(child, /running inside pi/);
 	});
 });
+
+describe("section order", () => {
+	const head = "You are a coding assistant running inside pi.";
+	const section = (name, body) => `<${name}>\n${body}\n</${name}>`;
+	const render = (...names) => `${head}\n\n${names.map((name) => section(name, `${name} text\n\nwith a blank line`)).join("\n\n")}`;
+
+	it("serves a capture when only the order of top-level sections differs", () => {
+		const captures = new PromptCaptures(4);
+		const known = render("skills", "model", "cwd");
+		captures.record(known, capture({ contextFiles: [{ path: "/AGENTS.md", content: "rules" }] }));
+		const resolved = captures.resolveOrDerive(render("skills", "cwd", "model"));
+		assert.equal(resolved?.assembledPrompt, known);
+		assert.equal(captures.resolve(render("skills", "cwd", "model"))?.assembledPrompt, known, "the new order is now a key too");
+	});
+
+	it("still fails when a section's text changed", () => {
+		const captures = new PromptCaptures(4);
+		captures.record(render("skills", "model", "cwd"), capture());
+		const changed = render("skills", "cwd", "model").replace("cwd text", "other text");
+		assert.throws(() => captures.resolveOrDerive(changed), /no capture for this/);
+	});
+});
